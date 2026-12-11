@@ -53,7 +53,13 @@ void checkIfMoneroCIsFine() {
 }
 
 Wallet2WalletManager? _wmPtr;
-Wallet2WalletManager wmPtr = (() {
+
+/// Opened on first use. A top-level initializer dlopens the native library
+/// while Dart is still loading imports, so a missing or unloadable framework
+/// kills the process before [main] can show an error.
+Wallet2WalletManager get wmPtr {
+  final existing = _wmPtr;
+  if (existing != null) return existing;
   try {
     // Problems with the wallet? Crashes? Lags? this will print all calls to xmr
     // codebase, so it will be easier to debug what happens. At least easier
@@ -62,7 +68,7 @@ Wallet2WalletManager wmPtr = (() {
     if (kDebugMode && debugMonero) {
       MoneroWalletManagerFactory().setLogLevel(4);
     }
-    _wmPtr ??= MoneroWalletManagerFactory().getWalletManager();
+    _wmPtr = MoneroWalletManagerFactory().getWalletManager();
     if (kDebugMode && debugMonero) {
       MoneroWalletManagerFactory().setLogLevel(4);
     }
@@ -72,7 +78,7 @@ Wallet2WalletManager wmPtr = (() {
     rethrow;
   }
   return _wmPtr!;
-})();
+}
 
 Wallet2Wallet createWalletPointer() {
   final newWptr = wmPtr.createWallet(path: "", password: "", language: "", networkType: 0);

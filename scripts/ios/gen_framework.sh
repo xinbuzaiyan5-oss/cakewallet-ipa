@@ -109,6 +109,14 @@ create_framework() {
     fi
 
     lipo -create "$input_dylib" -output "${framework_bundle}/${framework_name}"
+    install_name_tool -id "@rpath/${framework_name}.framework/${framework_name}" \
+        "${framework_bundle}/${framework_name}"
+    if otool -L "${framework_bundle}/${framework_name}" | grep -q "IOKit.framework/Versions/A/IOKit"; then
+        install_name_tool -change \
+            "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" \
+            "/System/Library/Frameworks/IOKit.framework/IOKit" \
+            "${framework_bundle}/${framework_name}"
+    fi
     echo "Created binary: ${framework_bundle}/${framework_name}"
 
     write_info_plist "$framework_bundle" "$framework_name" "$target"

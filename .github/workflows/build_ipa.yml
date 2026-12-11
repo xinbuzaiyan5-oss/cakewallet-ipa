@@ -137,6 +137,7 @@ jobs:
           pushd scripts/ios
             source ./app_env.sh cakewallet
             export APP_IOS_NAME="Cake (CI)"
+            export APP_IOS_BUNDLE_ID="com.xinbuzaiyan5oss.cakewallet.dev"
             export APP_IOS_BUILD_NUMBER="${{ github.run_number }}"
             ./app_config.sh
           popd
