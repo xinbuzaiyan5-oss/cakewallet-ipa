@@ -139,15 +139,10 @@ jobs:
             export APP_IOS_NAME="Cake (CI)"
             export APP_IOS_BUNDLE_ID="com.xinbuzaiyan5oss.cakewallet.dev"
             export APP_IOS_BUILD_NUMBER="${{ github.run_number }}"
+            # Wownero and Zano frameworks are not embedded. Configure once, without them.
+            sed -i '' 's/ --wownero --zano//' ./app_config.sh
             ./app_config.sh
           popd
-
-      - name: Leave out wallets with no native library
-        run: |
-          dart run tool/configure.dart \
-            --monero --bitcoin --ethereum --polygon --nano --bitcoinCash \
-            --solana --tron --decred --dogecoin --base --zcash \
-            --arbitrum --bsc --robinhood
 
       - name: Generate app secrets
         run: dart run tool/generate_new_secrets.dart
