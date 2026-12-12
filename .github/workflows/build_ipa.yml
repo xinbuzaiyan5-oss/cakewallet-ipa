@@ -142,6 +142,13 @@ jobs:
             ./app_config.sh
           popd
 
+      - name: Leave out wallets with no native library
+        run: |
+          dart run tool/configure.dart \
+            --monero --bitcoin --ethereum --polygon --nano --bitcoinCash \
+            --solana --tron --decred --dogecoin --base --zcash \
+            --arbitrum --bsc --robinhood
+
       - name: Generate app secrets
         run: dart run tool/generate_new_secrets.dart
 
@@ -184,17 +191,20 @@ jobs:
       - name: Pack an IPA artifact
         run: |
           set -euo pipefail
+          APP="$(find build/ios/archive -name 'Runner.app' -type d | head -1)"
+          test -n "$APP"
+          # Flutter signs its own engine and leaves the wallet libraries unsigned.
+          # iOS kills the process at launch when those signatures do not match.
+          while IFS= read -r item; do
+            codesign --force --sign - --timestamp=none "$item"
+          done < <(find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' \))
+          codesign --force --sign - --timestamp=none "$APP"
+          codesign --verify --verbose=2 "$APP"
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
           mkdir -p dist
-          if compgen -G "build/ios/ipa/*.ipa" > /dev/null; then
-            cp build/ios/ipa/*.ipa dist/
-          else
-            APP="$(find build/ios/archive -name 'Runner.app' -type d | head -1)"
-            test -n "$APP"
-            rm -rf "$RUNNER_TEMP/Payload"
-            mkdir -p "$RUNNER_TEMP/Payload"
-            cp -R "$APP" "$RUNNER_TEMP/Payload/"
-            (cd "$RUNNER_TEMP" && zip -r -y "$GITHUB_WORKSPACE/dist/CakeWallet-unsigned.ipa" Payload)
-          fi
+          (cd "$RUNNER_TEMP" && zip -r -y "$GITHUB_WORKSPACE/dist/CakeWallet-unsigned.ipa" Payload)
           ls -lh dist
 
       - name: Upload IPA
