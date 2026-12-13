@@ -9,13 +9,9 @@ import flutter_daemon
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        FlutterDaemonPlugin.registerBackgroundProcessing()
+        registerBackgroundTasksIfListed()
         if #available(iOS 10.0, *) {
           UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-        }
-
-        DispatchQueue.main.async { [weak self] in
-            self?.makeSecure()
         }
 
                 
@@ -137,18 +133,16 @@ override var window: UIWindow? {
     set { super.window = newValue }
 }
 
-private func makeSecure() {
-    guard let window = self.window ?? keyWindow() else { return }
-
-    if (!window.subviews.contains(textField)) {
-        let view = UIView(frame: CGRect(x: 0, y: 0, width: textField.frame.self.width, height: textField.frame.self.height))
-        window.addSubview(textField)
-        window.layer.superlayer?.addSublayer(textField.layer)
-
-        textField.layer.sublayers?.last?.addSublayer(window.layer)
-        textField.leftView = view
-        textField.leftViewMode = .always
-    }
+/// Registers the daemon task only when this install's bundle id is the one
+/// listed in Info.plist. A sideload tool that rewrites CFBundleIdentifier and
+/// leaves the old task id behind makes BGTaskScheduler terminate the process
+/// during launch.
+private func registerBackgroundTasksIfListed() {
+    guard let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty else { return }
+    let identifier = bundleId + ".flutter_daemon.processing"
+    let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+    guard permitted.contains(identifier) else { return }
+    FlutterDaemonPlugin.registerBackgroundProcessing()
 }
 
 }
@@ -169,22 +163,25 @@ private func keychainReadStatus(key: String) -> Int {
 }
 
 final class PhoneCallStatusStreamHandler: NSObject, FlutterStreamHandler, CXCallObserverDelegate {
-    private let callObserver = CXCallObserver()
+    private var callObserver: CXCallObserver?
     private var eventSink: FlutterEventSink?
 
     var isOnPhoneCall: Bool {
-        callObserver.calls.contains { !$0.hasEnded && ($0.hasConnected || $0.isOutgoing) }
+        callObserver?.calls.contains { !$0.hasEnded && ($0.hasConnected || $0.isOutgoing) } ?? false
     }
 
     func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
         eventSink = events
-        callObserver.setDelegate(self, queue: nil)
+        let observer = CXCallObserver()
+        callObserver = observer
+        observer.setDelegate(self, queue: nil)
         events(isOnPhoneCall)
         return nil
     }
 
     func onCancel(withArguments arguments: Any?) -> FlutterError? {
-        callObserver.setDelegate(nil, queue: nil)
+        callObserver?.setDelegate(nil, queue: nil)
+        callObserver = nil
         eventSink = nil
         return nil
     }

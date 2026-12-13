@@ -136,6 +136,7 @@ jobs:
         run: |
           pushd scripts/ios
             source ./app_env.sh cakewallet
+            export APP_IOS_BUILD_NUMBER=454
             # Real Cake Wallet identity: name "Cake Wallet", id com.fotolockr.cakewallet.
             # Wownero and Zano frameworks are not embedded. Configure once, without them.
             sed -i '' 's/ --wownero --zano//' ./app_config.sh
