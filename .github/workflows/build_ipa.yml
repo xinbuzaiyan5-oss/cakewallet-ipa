@@ -188,18 +188,21 @@ jobs:
           set -euo pipefail
           APP="$(find build/ios/archive -name 'Runner.app' -type d | head -1)"
           test -n "$APP"
-          # Flutter signs its own engine and leaves the wallet libraries unsigned.
-          # iOS kills the process at launch when those signatures do not match.
-          while IFS= read -r item; do
-            codesign --force --sign - --timestamp=none "$item"
-          done < <(find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' \))
-          codesign --force --sign - --timestamp=none "$APP"
-          codesign --verify --verbose=2 "$APP"
+          # Flutter signs its engine and leaves other libraries unsigned. An
+          # ad-hoc signature is also broken by zip. Either way iOS kills the
+          # process on launch. Strip every signature so the install tool signs
+          # the whole app with one Apple ID.
+          find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name 'Runner' \) -print0 \
+            | while IFS= read -r -d '' item; do
+                codesign --remove-signature "$item" 2>/dev/null || true
+              done
+          rm -rf "$APP/_CodeSignature"
           rm -rf "$RUNNER_TEMP/Payload"
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
           mkdir -p dist
-          (cd "$RUNNER_TEMP" && zip -r -y "$GITHUB_WORKSPACE/dist/CakeWallet-unsigned.ipa" Payload)
+          # ditto keeps the bundle layout an iOS installer expects.
+          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "$GITHUB_WORKSPACE/dist/CakeWallet-unsigned.ipa"
           ls -lh dist
 
       - name: Upload IPA

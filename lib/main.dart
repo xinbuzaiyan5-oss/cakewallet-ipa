@@ -526,15 +526,15 @@ class TopLevelErrorWidget extends StatelessWidget {
               children: [
                 Text(
                   'Error:\n${error.toString()}',
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                        fontSize: 22,
-                      ),
+                  style: (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).copyWith(
+                    fontSize: 22,
+                  ),
                 ),
                 Text(
                   'Stack trace:\n${stackTrace.toString()}',
-                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        fontSize: 16,
-                      ),
+                  style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                    fontSize: 16,
+                  ),
                 ),
               ],
             ),

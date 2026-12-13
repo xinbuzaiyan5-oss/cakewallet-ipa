@@ -67,7 +67,14 @@ Future<void> defaultSettingsMigration(
     required Box<Contact> contactSource,
     required Box<HavenSeedStore> havenSeedStore}) async {
   if (Platform.isIOS) {
-    await ios_migrate_v1(contactSource);
+    try {
+      await ios_migrate_v1(contactSource);
+    } catch (e, s) {
+      // Legacy migration talks to a method channel that is not ready during
+      // the first frames. A throw here happens before the UI exists.
+      printV('iOS legacy migration skipped: $e');
+      printV('$s');
+    }
   }
 
   // check current nodes for nullability regardless of the version
