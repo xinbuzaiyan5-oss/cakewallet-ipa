@@ -9,7 +9,14 @@ import flutter_daemon
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        registerBackgroundTasksIfListed()
+        CWInstallLaunchGuard()
+        var backgroundReason: NSString?
+        let backgroundRegistered = CWRunCatching({
+            self.registerBackgroundTasksIfListed()
+        }, &backgroundReason)
+        if !backgroundRegistered {
+            NSLog("Background task registration failed: \(backgroundReason ?? "")")
+        }
         if #available(iOS 10.0, *) {
           UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
         }
@@ -20,7 +27,13 @@ import flutter_daemon
 
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    var pluginReason: NSString?
+    let pluginsRegistered = CWRunCatching({
+      GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    }, &pluginReason)
+    if !pluginsRegistered {
+      NSLog("Plugin registration failed: \(pluginReason ?? "")")
+    }
 
     let messenger = engineBridge.applicationRegistrar.messenger()
 

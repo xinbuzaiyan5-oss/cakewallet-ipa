@@ -89,6 +89,9 @@ Future<void> runAppWithZone({Key? topLevelKey}) async {
 
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    // Show a screen before wallet setup. A throw during setup used to happen
+    // with no UI, which looks like the app closed itself.
+    runApp(const _StartupScreen());
 
     final Completer<String?> initialShortcutCompleter = Completer<String?>();
 
@@ -219,7 +222,12 @@ Future<void> runAppWithZone({Key? topLevelKey}) async {
       );
     }
 
-    await ExceptionHandler.onError(FlutterErrorDetails(exception: error, stack: stackTrace));
+    try {
+      await ExceptionHandler.onError(FlutterErrorDetails(exception: error, stack: stackTrace));
+    } catch (handlerError, handlerStack) {
+      printV('Startup error handler failed: $handlerError');
+      printV('$handlerStack');
+    }
   });
 }
 
@@ -500,6 +508,26 @@ class _HomeState extends State<_Home> {
   @override
   Widget build(BuildContext context) {
     return const SizedBox.shrink();
+  }
+}
+
+class _StartupScreen extends StatelessWidget {
+  const _StartupScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: Color(0xFF1B1B1B),
+        body: Center(
+          child: Text(
+            'Cake Wallet',
+            style: TextStyle(color: Colors.white, fontSize: 22),
+          ),
+        ),
+      ),
+    );
   }
 }
 
