@@ -121,6 +121,34 @@ void main() {
     expect(preferences.getString(PreferencesKey.devDummyFunds), isNull);
   });
 
+  test('splits one total across the requested number of receives', () async {
+    final store = DummyFundsStore(preferences);
+    expect(
+      await store.addIncoming(
+        walletId: 'wallet-a',
+        accountIndex: 0,
+        network: DummyMoneroNetwork.mainnet,
+        amountText: '1.25',
+        count: 4,
+      ),
+      isNull,
+    );
+
+    final entries = store.entriesFor(walletId: 'wallet-a', accountIndex: 0);
+    expect(entries, hasLength(4));
+    expect(
+      store.totalFor(walletId: 'wallet-a', accountIndex: 0),
+      Money.parse('1.25', CryptoCurrency.xmr),
+    );
+    for (final entry in entries) {
+      expect(entry.amount.amount > BigInt.zero, isTrue);
+      expect(entry.txHash, matches(RegExp(r'^[0-9a-f]{64}$')));
+    }
+    final transaction = store.transactionsFor(walletId: 'wallet-a', accountIndex: 0).first;
+    expect(transaction.txHash, matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(transaction.id, startsWith('dummy-'));
+  });
+
   test('balance overlay adds simulated XMR and leaves the real balance object unchanged', () {
     final realAvailable = Money.parse('4', CryptoCurrency.xmr);
     final real = _TestBalance(realAvailable, Money.parse('1', CryptoCurrency.xmr));

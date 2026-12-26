@@ -79,23 +79,33 @@ class _DummyFundsForm extends StatefulWidget {
 
 class _DummyFundsFormState extends State<_DummyFundsForm> {
   final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _countController = TextEditingController(text: '1');
   final FocusNode _amountFocus = FocusNode();
+  final FocusNode _countFocus = FocusNode();
   DummyMoneroNetwork _network = DummyMoneroNetwork.mainnet;
   String? _error;
 
   @override
   void dispose() {
     _amountFocus.dispose();
+    _countFocus.dispose();
     _amountController.dispose();
+    _countController.dispose();
     super.dispose();
   }
 
   Future<void> _add() async {
+    final count = int.tryParse(_countController.text.trim());
+    if (count == null) {
+      setState(() => _error = 'Enter how many transactions to add.');
+      return;
+    }
     final error = await widget.store.addIncoming(
       walletId: widget.walletId,
       accountIndex: widget.accountIndex,
       network: _network,
       amountText: _amountController.text,
+      count: count,
     );
     if (!mounted) return;
     setState(() => _error = error);
@@ -137,11 +147,24 @@ class _DummyFundsFormState extends State<_DummyFundsForm> {
           controller: _amountController,
           focusNode: _amountFocus,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: TextInputAction.done,
+          textInputAction: TextInputAction.next,
           onTap: () => _amountFocus.requestFocus(),
           decoration: const InputDecoration(
-            labelText: 'Amount (XMR)',
+            labelText: 'Total amount (XMR)',
             hintText: '0.00',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('dummy-funds-count'),
+          controller: _countController,
+          focusNode: _countFocus,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          onTap: () => _countFocus.requestFocus(),
+          decoration: const InputDecoration(
+            labelText: 'Transactions',
+            hintText: '1',
           ),
         ),
         if (_error != null) ...[
@@ -150,7 +173,7 @@ class _DummyFundsFormState extends State<_DummyFundsForm> {
         ],
         const SizedBox(height: 16),
         PrimaryButton(
-          text: 'Add simulated receive',
+          text: 'Add receive',
           color: theme.colorScheme.primary,
           textColor: theme.colorScheme.onPrimary,
           onPressed: () {

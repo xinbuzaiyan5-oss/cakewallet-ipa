@@ -273,24 +273,6 @@ abstract class TransactionDetailsViewModelBase with Store {
       orElse: () => TransactionDescription(id: descriptionKey),
     );
 
-    if (isDummyTransaction(tx)) {
-      items.add(StandartListItem(
-        title: 'Asset',
-        value: tx.additionalInfo['asset'] as String? ?? 'XMR',
-        key: const ValueKey('standard_list_item_dummy_asset_key'),
-      ));
-      items.add(StandartListItem(
-        title: 'Network',
-        value: tx.additionalInfo['network'] as String? ?? '',
-        key: const ValueKey('standard_list_item_dummy_network_key'),
-      ));
-      items.add(StandartListItem(
-        title: 'Simulated',
-        value: 'Developer-only. Not broadcast, not spendable, and not stored in the wallet.',
-        key: const ValueKey('standard_list_item_dummy_notice_key'),
-      ));
-    }
-
     if (showRecipientAddress && !isRecipientAddressShown) {
       final recipientAddress = description.recipientAddress;
 
@@ -469,9 +451,6 @@ abstract class TransactionDetailsViewModelBase with Store {
   bool get isSimulated => isDummyTransaction(transactionInfo);
 
   String get formattedTitle {
-    if (isSimulated) {
-      return 'Simulated receive · ${transactionInfo.additionalInfo['network']}';
-    }
     if (transactionInfo.additionalInfo['isIronwoodMigration'] == true) {
       return 'Migration';
     }

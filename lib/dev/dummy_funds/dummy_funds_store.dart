@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:cake_wallet/entities/preferences_key.dart';
 import 'package:cake_wallet/utils/feature_flag.dart';
+import 'package:crypto/crypto.dart';
 import 'package:cw_core/amount/money.dart';
 import 'package:cw_core/balance.dart';
 import 'package:cw_core/crypto_currency.dart';
@@ -69,33 +71,50 @@ class DummyFundsStore {
           .map(DummyTransactionInfo.fromEntry)
           .toList();
 
-  /// Returns an error message, or null when the simulated receive was saved.
+  /// Adds [count] incoming transactions whose amounts sum to [amountText].
+  /// Returns an error message, or null when they were saved.
   Future<String?> addIncoming({
     required String walletId,
     required int accountIndex,
     required DummyMoneroNetwork network,
     required String amountText,
+    int count = 1,
   }) async {
     if (!isAvailable) {
       return 'Dummy funds are available only in development and test builds.';
     }
     if (walletId.isEmpty) {
-      return 'Open a wallet before adding simulated funds.';
+      return 'Open a wallet before adding funds.';
+    }
+    if (count < 1 || count > 200) {
+      return 'Enter a transaction count from 1 to 200.';
     }
 
     final parsed = _parseAmount(amountText);
     if (parsed.error != null) return parsed.error;
 
-    final entry = DummyFundsEntry(
-      id: 'dummy-${DateTime.now().toUtc().microsecondsSinceEpoch}-${_sequence++}',
-      walletId: walletId,
-      accountIndex: accountIndex,
-      network: network,
-      amountRaw: parsed.canonical!,
-      createdAt: DateTime.now().toUtc(),
-      note: '',
-    );
-    _entries.putIfAbsent(walletId, () => []).add(entry);
+    final total = Money.parse(parsed.canonical!, CryptoCurrency.xmr);
+    if (total.amount < BigInt.from(count)) {
+      return 'That amount is too small to split into $count transactions.';
+    }
+
+    final parts = _splitAmount(total.amount, count);
+    final now = DateTime.now().toUtc();
+    final created = <DummyFundsEntry>[];
+    for (var i = 0; i < parts.length; i++) {
+      final id = 'dummy-${now.microsecondsSinceEpoch}-${_sequence++}';
+      created.add(DummyFundsEntry(
+        id: id,
+        walletId: walletId,
+        accountIndex: accountIndex,
+        network: network,
+        amountRaw: Money(parts[i], CryptoCurrency.xmr).toString(),
+        createdAt: now.subtract(Duration(minutes: (parts.length - 1 - i) * 7)),
+        note: '',
+        txHash: _newTxHash(),
+      ));
+    }
+    _entries.putIfAbsent(walletId, () => []).addAll(created);
     await _persist();
     return null;
   }
@@ -185,6 +204,7 @@ class DummyFundsEntry {
     required this.amountRaw,
     required this.createdAt,
     required this.note,
+    required this.txHash,
   });
 
   final String id;
@@ -194,6 +214,7 @@ class DummyFundsEntry {
   final String amountRaw;
   final DateTime createdAt;
   final String note;
+  final String txHash;
 
   Money get amount => Money.parse(amountRaw, CryptoCurrency.xmr);
 
@@ -205,6 +226,7 @@ class DummyFundsEntry {
         amountRaw: amountRaw,
         createdAt: createdAt,
         note: note ?? this.note,
+        txHash: txHash,
       );
 
   Map<String, dynamic> toJson() => {
@@ -215,6 +237,7 @@ class DummyFundsEntry {
         'amount': amountRaw,
         'createdAt': createdAt.toIso8601String(),
         'note': note,
+        'txHash': txHash,
       };
 
   static DummyFundsEntry? tryParse(Map<dynamic, dynamic> json, {required String walletId}) {
@@ -239,6 +262,7 @@ class DummyFundsEntry {
       amountRaw: amountRaw,
       createdAt: createdAt.toUtc(),
       note: note is String ? note : '',
+      txHash: _txHashFromJson(json['txHash'], id),
     );
   }
 }
@@ -246,7 +270,7 @@ class DummyFundsEntry {
 class DummyTransactionInfo extends TransactionInfo {
   DummyTransactionInfo.fromEntry(DummyFundsEntry entry) {
     id = entry.id;
-    txHash = entry.id;
+    txHash = entry.txHash;
     amount = entry.amount;
     direction = TransactionDirection.incoming;
     isPending = false;
@@ -308,6 +332,34 @@ class _ParsedAmount {
 
   final String? canonical;
   final String? error;
+}
+
+final _random = Random.secure();
+
+String _newTxHash() {
+  final bytes = List<int>.generate(32, (_) => _random.nextInt(256));
+  return bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+}
+
+String _txHashFromJson(Object? raw, String id) {
+  if (raw is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(raw)) return raw;
+  return sha256.convert(utf8.encode(id)).toString();
+}
+
+/// Splits [total] atomic units into [count] positive parts that sum to [total].
+List<BigInt> _splitAmount(BigInt total, int count) {
+  if (count == 1) return [total];
+  final parts = List<BigInt>.filled(count, BigInt.one);
+  var remaining = total - BigInt.from(count);
+  for (var i = 0; i < count - 1 && remaining > BigInt.zero; i++) {
+    // Later transactions already hold their minimum of 1 atomic unit.
+    final span = remaining > BigInt.from(1 << 30) ? 1 << 30 : remaining.toInt();
+    final extra = BigInt.from(_random.nextInt(span + 1));
+    parts[i] += extra;
+    remaining -= extra;
+  }
+  parts[count - 1] += remaining;
+  return parts;
 }
 
 _ParsedAmount _parseAmount(String raw) {

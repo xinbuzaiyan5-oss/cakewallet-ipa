@@ -1,4 +1,3 @@
-import 'package:cake_wallet/dev/dummy_funds/dummy_funds_store.dart';
 import 'package:cake_wallet/entities/balance_display_mode.dart';
 import 'package:cake_wallet/entities/fiat_currency.dart';
 import 'package:cake_wallet/evm/evm.dart';
@@ -69,10 +68,6 @@ class TransactionListItem extends ActionListItem with Keyable {
   }
 
   String get formattedTitle {
-    if (isDummyTransaction(transaction)) {
-      return 'Simulated receive · ${transaction.additionalInfo['network']}';
-    }
-
     if (transaction.additionalInfo['isIronwoodMigration'] == true) {
       return 'Migration';
     }
