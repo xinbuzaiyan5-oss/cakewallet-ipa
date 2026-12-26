@@ -16,6 +16,11 @@ class DummyFundsPage extends BasePage {
   @override
   String? get title => '[dev] Dummy funds';
 
+  // Resizing the page when the keyboard opens rebuilds the amount field and
+  // iOS closes the keyboard before anything can be typed.
+  @override
+  bool get resizeToAvoidBottomInset => false;
+
   @override
   Widget body(BuildContext context) {
     if (!store.isAvailable) {
@@ -43,16 +48,26 @@ class DummyFundsPage extends BasePage {
       );
     }
 
-    return _DummyFundsForm(store: store, walletId: wallet.id, accountIndex: wallet.currentAccountIndex);
+    return _DummyFundsForm(
+      key: _DummyFundsForm.formKey,
+      store: store,
+      walletId: wallet.id,
+      accountIndex: wallet.currentAccountIndex,
+    );
   }
 }
 
 class _DummyFundsForm extends StatefulWidget {
   const _DummyFundsForm({
+    super.key,
     required this.store,
     required this.walletId,
     required this.accountIndex,
   });
+
+  // Kept across page rebuilds. Opening the keyboard rebuilds this route, and a
+  // new form would drop focus and close the keyboard immediately.
+  static final GlobalKey<_DummyFundsFormState> formKey = GlobalKey<_DummyFundsFormState>();
 
   final DummyFundsStore store;
   final String walletId;
@@ -64,11 +79,13 @@ class _DummyFundsForm extends StatefulWidget {
 
 class _DummyFundsFormState extends State<_DummyFundsForm> {
   final TextEditingController _amountController = TextEditingController();
+  final FocusNode _amountFocus = FocusNode();
   DummyMoneroNetwork _network = DummyMoneroNetwork.mainnet;
   String? _error;
 
   @override
   void dispose() {
+    _amountFocus.dispose();
     _amountController.dispose();
     super.dispose();
   }
@@ -88,96 +105,108 @@ class _DummyFundsFormState extends State<_DummyFundsForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Observer(
-      builder: (_) {
-        final entries = widget.store.entriesFor(
-          walletId: widget.walletId,
-          accountIndex: widget.accountIndex,
-        );
-        final total = widget.store.totalFor(
-          walletId: widget.walletId,
-          accountIndex: widget.accountIndex,
-        );
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-          children: [
-            Text(
-              'Simulated incoming XMR for this account. It is stored only in app preferences, shown on the portfolio, balance, history, and transaction detail screens, and kept out of the real balance used for sending.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Nothing is broadcast, synced, or written to the wallet file or private keys.',
-              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<DummyMoneroNetwork>(
-              initialValue: _network,
-              decoration: const InputDecoration(labelText: 'Network'),
-              items: [
-                for (final network in DummyMoneroNetwork.values)
-                  DropdownMenuItem(value: network, child: Text(network.label)),
-              ],
-              onChanged: (value) {
-                if (value != null) setState(() => _network = value);
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _amountController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Amount (XMR)',
-                hintText: '0.00',
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            const SizedBox(height: 16),
-            PrimaryButton(
-              text: 'Add simulated receive',
-              color: theme.colorScheme.primary,
-              textColor: theme.colorScheme.onPrimary,
-              onPressed: () {
-                _add();
-              },
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'This account: ${total.toString()} XMR simulated',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            if (entries.isEmpty)
-              Text('No simulated receives yet.', style: theme.textTheme.bodyMedium)
-            else
-              for (final entry in entries.reversed)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('+${entry.amountRaw} XMR · ${entry.network.label}'),
-                  subtitle: Text(DateFormat('d MMM yyyy, HH:mm').format(entry.createdAt.toLocal())),
-                  trailing: IconButton(
-                    tooltip: 'Remove simulated receive',
-                    onPressed: () {
-                      widget.store.remove(walletId: widget.walletId, id: entry.id);
-                    },
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ),
-            if (entries.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  widget.store.clearWallet(widget.walletId);
-                },
-                child: const Text('Clear simulated funds for this wallet'),
-              ),
-            ],
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + keyboardInset),
+      children: [
+        Text(
+          'Simulated incoming XMR for this account. It is stored only in app preferences, shown on the portfolio, balance, history, and transaction detail screens, and kept out of the real balance used for sending.',
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Nothing is broadcast, synced, or written to the wallet file or private keys.',
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<DummyMoneroNetwork>(
+          initialValue: _network,
+          decoration: const InputDecoration(labelText: 'Network'),
+          items: [
+            for (final network in DummyMoneroNetwork.values)
+              DropdownMenuItem(value: network, child: Text(network.label)),
           ],
-        );
-      },
+          onChanged: (value) {
+            if (value != null) setState(() => _network = value);
+          },
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('dummy-funds-amount'),
+          controller: _amountController,
+          focusNode: _amountFocus,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
+          onTap: () => _amountFocus.requestFocus(),
+          decoration: const InputDecoration(
+            labelText: 'Amount (XMR)',
+            hintText: '0.00',
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        ],
+        const SizedBox(height: 16),
+        PrimaryButton(
+          text: 'Add simulated receive',
+          color: theme.colorScheme.primary,
+          textColor: theme.colorScheme.onPrimary,
+          onPressed: () {
+            _add();
+          },
+        ),
+        const SizedBox(height: 24),
+        Observer(
+          builder: (_) {
+            final entries = widget.store.entriesFor(
+              walletId: widget.walletId,
+              accountIndex: widget.accountIndex,
+            );
+            final total = widget.store.totalFor(
+              walletId: widget.walletId,
+              accountIndex: widget.accountIndex,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'This account: ${total.toString()} XMR simulated',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                if (entries.isEmpty)
+                  Text('No simulated receives yet.', style: theme.textTheme.bodyMedium)
+                else
+                  for (final entry in entries.reversed)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('+${entry.amountRaw} XMR · ${entry.network.label}'),
+                      subtitle:
+                          Text(DateFormat('d MMM yyyy, HH:mm').format(entry.createdAt.toLocal())),
+                      trailing: IconButton(
+                        tooltip: 'Remove simulated receive',
+                        onPressed: () {
+                          widget.store.remove(walletId: widget.walletId, id: entry.id);
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ),
+                if (entries.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () {
+                      widget.store.clearWallet(widget.walletId);
+                    },
+                    child: const Text('Clear simulated funds for this wallet'),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
